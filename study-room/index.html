@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Study Room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ee;color:#203a35;font:16px/1.55 system-ui}header{background:#173f36;color:#fff;padding:18px 6vw;font: bold 24px Georgia}main{max-width:950px;margin:40px auto;padding:0 24px}h1,h2,h3{font-family:Georgia,serif}h1{font-size:clamp(34px,6vw,54px);line-height:1.1;margin:0 0 20px}h2{font-size:28px;margin:0 0 12px}section,details{padding:22px 0;border-top:1px solid #b9c6b9}input,select,button,textarea{font:inherit;max-width:100%;padding:8px;border:1px solid #9baea1;border-radius:6px;background:white;color:inherit}button{background:#245548;color:white;cursor:pointer;padding:8px 16px}button:disabled{opacity:.5}label{display:inline-block;margin:5px 10px 5px 0}article{white-space:pre-wrap;background:white;border-left:4px solid #caa85e;padding:16px;margin:12px 0}fieldset{border:1px solid #b9c6b9;margin:15px 0}fieldset label{display:block}summary{cursor:pointer;font-weight:650}#msg{font-weight:650;color:#7b421f}textarea{width:100%}small{display:block}input[type=number]{width:80px}
+</style><header>Study Room</header><main><h1>Your study desk</h1>
+<label>Learner <select id="who"><option>Devanshu</option><option>Shivani</option></select></label>
+<label>Subject <select id="sub"></select></label><form id="subjectForm" style="display:inline"><input id="subjectName" aria-label="New subject name" placeholder="New subject" required maxlength="80"> <button>Add subject</button></form>
+<section><h2>Class materials</h2><label>Upload a class deck <input id="file" type="file" accept=".pptx,.pdf,.txt"></label><small>PowerPoint, text-based PDF or plain text · up to 15 MB · progress saved in this browser</small><p><label>Study material <select id="deck"></select></label></p></section>
+<div id="reader" hidden><section><h2>Study a chapter</h2><p>Choose the pages or slides that make up this chapter. Text files use paragraph numbers.</p><label>From <input id="start" type="number" min="1"></label><label>Through <input id="end" type="number" min="1"></label> <button id="openChapter">Open chapter</button><div id="content"></div></section>
+<section><h2>Teach me from scratch</h2><p>Generate a beginner lesson, a worked example and four quiz questions. This sends the selected text to OpenAI using your API billing.</p><label>OpenAI API key <input type="password" id="key" autocomplete="off"></label> <button id="teach">Generate lesson</button><div id="lesson"></div></section>
+<section><h2>Chapter quiz</h2><div id="quiz"></div></section></div><p id="msg" role="status"></p></main>
+<script>
+const el=id=>document.getElementById(id), nodes=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+let db=JSON.parse(localStorage.getItem('study-room-v1')||'{}'), chapter, active, version=0;
+const notice=text=>el('msg').textContent=text;
+function save(){try{localStorage.setItem('study-room-v1',JSON.stringify(db));return true}catch{notice('Browser storage is full. This change is available for this session only.');return false}}
+function subjects(){return db[el('who').value]??=([])}
+function subject(){return subjects()[el('sub').selectedIndex]}
+function deck(){return subject()?.decks[el('deck').selectedIndex]}
+function list(id,items){el(id).replaceChildren(...items.map(x=>nodes('option',x)))}
+function refreshSubjects(){if(!subjects().length)subjects().push({name:'My first subject',decks:[]});list('sub',subjects().map(x=>x.name));refreshDecks()}
+function refreshDecks(){list('deck',subject().decks.map(x=>x.name));selectDeck()}
+function selectDeck(){version++;notice('');const d=deck();el('reader').hidden=!d;if(!d)return;el('start').value=d.last?.[0]||d.pages[0][0];el('end').value=d.last?.[1]||d.pages.at(-1)[0];openChapter()}
+function openChapter(){let d=deck(),a=Number(el('start').value),b=Number(el('end').value);
+let pages=d.pages.filter(([n])=>n>=a&&n<=b);
+if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||b>d.pages.at(-1)[0]||!pages.length){notice('Choose a valid range containing readable pages.');return}
+version++;notice('');d.last=[a,b];chapter=pages;active=d.chapters[a+'-'+b]??={};save();
+const panel=nodes('details','');panel.append(nodes('summary','Read chapter source · '+a+'–'+b));for(const [n,t] of pages)panel.append(nodes('article','Page '+n+'\n'+t));el('content').replaceChildren(panel);render()}
+function render(){el('lesson').replaceChildren();const quiz=el('quiz');quiz.replaceChildren();
+if(!active.ai){quiz.append(nodes('p','Recall practice · Answer in your own words, then compare with the source.'));for(const [n,t] of chapter.slice(0,5)){const f=nodes('fieldset',''),s=nodes('details','');f.append(nodes('legend','Page '+n+' · Explain the main idea and give an example.'));let answer=nodes('textarea','');answer.setAttribute('aria-label','Your answer for page '+n);answer.value=active['recall'+n]||'';answer.onchange=()=>{active['recall'+n]=answer.value;save()};s.append(nodes('summary','Compare with source'),nodes('article',t));f.append(answer,s);quiz.append(f)}return}
+el('lesson').append(nodes('article',active.ai.lesson));const questions=active.ai.quiz;
+questions.forEach((q,i)=>{const f=nodes('fieldset','');f.append(nodes('legend',(i+1)+'. '+q.question));q.options.forEach((o,j)=>{const l=nodes('label',''),r=document.createElement('input');r.type='radio';r.name='q'+i;r.value=j;r.checked=active.answers?.[i]===j;r.disabled=!!active.answers;l.append(r,' '+o);f.append(l)});if(active.answers)f.append(nodes('p',(active.answers[i]===q.correct?'Correct. ':'Review: '+q.options[q.correct]+'. ')+q.explanation));quiz.append(f)});
+const btn=nodes('button',active.answers?'Retry quiz':'Grade my answers');if(active.answers)quiz.append(nodes('h3','Score: '+active.answers.filter((x,i)=>x===questions[i].correct).length+' / '+questions.length));btn.onclick=()=>{if(active.answers)delete active.answers;else{const answers=questions.map((_,i)=>document.querySelector('input[name=q'+i+']:checked')?.value);if(answers.includes(undefined)){notice('Answer each question before grading.');return}active.answers=answers.map(Number)}notice('');save();render()};quiz.append(btn)}
+async function post(path,body){const response=await fetch(path,{method:'POST',body});const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data}
+el('who').onchange=refreshSubjects;el('sub').onchange=refreshDecks;el('deck').onchange=selectDeck;el('openChapter').onclick=openChapter;
+el('subjectForm').onsubmit=e=>{e.preventDefault();let name=el('subjectName').value.trim();if(!name)return;let i=subjects().findIndex(s=>s.name.toLowerCase()===name.toLowerCase());if(i<0){i=subjects().push({name,decks:[]})-1}refreshSubjects();el('sub').selectedIndex=i;refreshDecks();el('subjectName').value='';save()};
+el('file').onchange=async e=>{const f=e.target.files[0],s=subject();if(!f)return;try{notice('Reading '+f.name+'…');const pages=await post('/extract/'+f.name.split('.').pop().toLowerCase(),f);s.decks.push({name:f.name,pages,chapters:{}});if(s===subject()){refreshDecks();el('deck').selectedIndex=s.decks.length-1;selectDeck()}save()}catch(err){notice(err.message)}finally{el('file').value=''}};
+el('teach').onclick=async()=>{const target=active,v=version,key=el('key').value.trim();if(!key){notice('Enter your OpenAI API key to generate a lesson.');return}el('teach').disabled=true;notice('Preparing your lesson and quiz…');try{const ai=await post('/lesson',JSON.stringify({source:chapter.map(([n,t])=>'Page '+n+'\n'+t).join('\n\n'),key}));target.ai=ai;delete target.answers;if(v===version){notice('Lesson ready.');render()}save()}catch(err){notice(err.message)}finally{el('teach').disabled=false}};
+refreshSubjects();
+</script></html>
