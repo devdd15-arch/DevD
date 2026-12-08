@@ -1,0 +1,8 @@
+{
+  "name": "Study Room",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install -r study-room/requirements.txt",
+  "postStartCommand": "nohup python study-room/app.py >/tmp/study-room.log 2>&1 &",
+  "forwardPorts": [8000],
+  "portsAttributes": {"8000": {"label":"Study Room","onAutoForward":"openPreview"}}
+}
